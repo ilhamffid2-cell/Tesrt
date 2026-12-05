@@ -1,0 +1,230 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX2"><Properties><string name="Name">Demo_Block</string><CoordinateFrame name="CFrame"><X>0</X><Y>8</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>16</X><Y>16</Y><Z>16</Z></Vector3><bool name="Anchored">true</bool><token name="Material">800</token><token name="shape">1</token></Properties></Item><Item class="Part" referent="RBX3"><Properties><string name="Name">Demo_Ball</string><CoordinateFrame name="CFrame"><X>30</X><Y>10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>20</X><Y>20</Y><Z>20</Z></Vector3><bool name="Anchored">true</bool><token name="Material">1280</token><token name="shape">0</token></Properties></Item><Item class="Part" referent="RBX4"><Properties><string name="Name">Demo_Cylinder</string><CoordinateFrame name="CFrame"><X>-30</X><Y>10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>24</X><Y>16</Y><Z>16</Z></Vector3><bool name="Anchored">true</bool><token name="Material">896</token><token name="shape">2</token></Properties></Item><Item class="WedgePart" referent="RBX5"><Properties><string name="Name">Demo_Wedge</string><CoordinateFrame name="CFrame"><X>0</X><Y>8</Y><Z>30</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>16</X><Y>16</Y><Z>16</Z></Vector3><bool name="Anchored">true</bool><token name="Material">1296</token></Properties></Item></Item><Item class="ServerScriptService" referent="RBX1"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX99"><Properties><string name="Name">PartToTerrainPlugin</string><ProtectedString name="Source"><![CDATA[-- Part to Terrain plugin untuk Roblox Studio
+-- Cara pasang: klik kanan script ini di Explorer > "Save as Local Plugin..."
+if not plugin then return end -- script ini hanya jalan sebagai plugin
+
+local Selection = game:GetService("Selection")
+local History = game:GetService("ChangeHistoryService")
+local terrain = workspace.Terrain
+
+local MATERIALS = {
+	"Auto", "Grass", "LeafyGrass", "Sand", "Rock", "Slate", "Mud", "Ground",
+	"Snow", "Ice", "Glacier", "Basalt", "Sandstone", "Limestone", "Salt",
+	"Asphalt", "Pavement", "Cobblestone", "Brick", "Concrete", "WoodPlanks",
+	"CrackedLava", "Water", "Air",
+}
+local VALID = {}
+for _, n in ipairs(MATERIALS) do VALID[n] = true end
+
+local chosen = "Auto"
+local deleteOriginal = true
+
+-- ===== UI =====
+local toolbar = plugin:CreateToolbar("Terrain Tools")
+local button = toolbar:CreateButton("PartToTerrain", "Ubah Part terpilih jadi Terrain", "", "Part → Terrain")
+button.ClickableWhenViewportHidden = true
+
+local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 240, 420, 200, 300)
+local widget = plugin:CreateDockWidgetPluginGui("PartToTerrainWidget", info)
+widget.Title = "Part → Terrain"
+
+local theme = settings().Studio.Theme
+local function col(g) return theme:GetColor(g) end
+
+local root = Instance.new("Frame")
+root.Size = UDim2.fromScale(1, 1)
+root.BackgroundColor3 = col(Enum.StudioStyleGuideColor.MainBackground)
+root.BorderSizePixel = 0
+root.Parent = widget
+
+local pad = Instance.new("UIPadding")
+pad.PaddingTop = UDim.new(0, 8); pad.PaddingBottom = UDim.new(0, 8)
+pad.PaddingLeft = UDim.new(0, 8); pad.PaddingRight = UDim.new(0, 8)
+pad.Parent = root
+
+local function label(text, y, h)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Position = UDim2.new(0, 0, 0, y)
+	l.Size = UDim2.new(1, 0, 0, h)
+	l.Text = text
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.TextWrapped = true
+	l.Font = Enum.Font.SourceSans
+	l.TextSize = 14
+	l.TextColor3 = col(Enum.StudioStyleGuideColor.MainText)
+	l.Parent = root
+	return l
+end
+
+local function makeButton(text, y, h)
+	local b = Instance.new("TextButton")
+	b.Position = UDim2.new(0, 0, 0, y)
+	b.Size = UDim2.new(1, 0, 0, h)
+	b.Text = text
+	b.Font = Enum.Font.SourceSansSemibold
+	b.TextSize = 14
+	b.AutoButtonColor = true
+	b.BackgroundColor3 = col(Enum.StudioStyleGuideColor.Button)
+	b.TextColor3 = col(Enum.StudioStyleGuideColor.ButtonText)
+	b.BorderColor3 = col(Enum.StudioStyleGuideColor.ButtonBorder)
+	b.Parent = root
+	return b
+end
+
+label("Material Terrain:", 0, 18)
+
+local list = Instance.new("ScrollingFrame")
+list.Position = UDim2.new(0, 0, 0, 22)
+list.Size = UDim2.new(1, 0, 1, -140)
+list.BackgroundColor3 = col(Enum.StudioStyleGuideColor.InputFieldBackground)
+list.BorderColor3 = col(Enum.StudioStyleGuideColor.InputFieldBorder)
+list.ScrollBarThickness = 6
+list.CanvasSize = UDim2.new()
+list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+list.Parent = root
+
+local layout = Instance.new("UIListLayout")
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = list
+
+local matButtons = {}
+local function refreshList()
+	for name, b in pairs(matButtons) do
+		if name == chosen then
+			b.BackgroundColor3 = col(Enum.StudioStyleGuideColor.DialogMainButton)
+			b.TextColor3 = col(Enum.StudioStyleGuideColor.DialogMainButtonText)
+		else
+			b.BackgroundColor3 = col(Enum.StudioStyleGuideColor.InputFieldBackground)
+			b.TextColor3 = col(Enum.StudioStyleGuideColor.MainText)
+		end
+	end
+end
+
+for i, name in ipairs(MATERIALS) do
+	local b = Instance.new("TextButton")
+	b.LayoutOrder = i
+	b.Size = UDim2.new(1, 0, 0, 22)
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.SourceSans
+	b.TextSize = 14
+	b.TextXAlignment = Enum.TextXAlignment.Left
+	b.Text = "  " .. (name == "Auto" and "Auto (ikuti material Part)" or name)
+	b.Parent = list
+	matButtons[name] = b
+	b.MouseButton1Click:Connect(function()
+		chosen = name
+		refreshList()
+	end)
+end
+refreshList()
+
+local delBtn = Instance.new("TextButton")
+delBtn.AnchorPoint = Vector2.new(0, 1)
+delBtn.Position = UDim2.new(0, 0, 1, -62)
+delBtn.Size = UDim2.new(1, 0, 0, 24)
+delBtn.BorderSizePixel = 0
+delBtn.Font = Enum.Font.SourceSans
+delBtn.TextSize = 14
+delBtn.BackgroundColor3 = col(Enum.StudioStyleGuideColor.InputFieldBackground)
+delBtn.TextColor3 = col(Enum.StudioStyleGuideColor.MainText)
+delBtn.Parent = root
+local function refreshDel()
+	delBtn.Text = (deleteOriginal and "[x] " or "[  ] ") .. "Hapus Part asli setelah convert"
+end
+refreshDel()
+delBtn.MouseButton1Click:Connect(function()
+	deleteOriginal = not deleteOriginal
+	refreshDel()
+end)
+
+local convertBtn = makeButton("Convert ke Terrain", 0, 32)
+convertBtn.AnchorPoint = Vector2.new(0, 1)
+convertBtn.Position = UDim2.new(0, 0, 1, -26)
+convertBtn.BackgroundColor3 = col(Enum.StudioStyleGuideColor.DialogMainButton)
+convertBtn.TextColor3 = col(Enum.StudioStyleGuideColor.DialogMainButtonText)
+
+local status = label("Pilih Part di Explorer, lalu klik Convert.", 0, 22)
+status.AnchorPoint = Vector2.new(0, 1)
+status.Position = UDim2.new(0, 0, 1, 0)
+status.TextSize = 13
+
+-- ===== Logika =====
+local function collect()
+	local out, seen = {}, {}
+	local function add(inst)
+		if inst:IsA("BasePart") and not inst:IsA("Terrain") and not seen[inst] then
+			seen[inst] = true
+			table.insert(out, inst)
+		end
+	end
+	for _, inst in ipairs(Selection:Get()) do
+		add(inst)
+		for _, d in ipairs(inst:GetDescendants()) do add(d) end
+	end
+	return out
+end
+
+local function resolveMaterial(part)
+	if chosen ~= "Auto" then return Enum.Material[chosen] end
+	if VALID[part.Material.Name] then return part.Material end
+	return Enum.Material.Grass
+end
+
+-- return: ok, approximate
+local function fill(part, mat)
+	if part:IsA("WedgePart") then
+		terrain:FillWedge(part.CFrame, part.Size, mat)
+		return true, false
+	elseif part:IsA("Part") then
+		local s = part.Shape
+		if s == Enum.PartType.Ball then
+			local sz = part.Size
+			terrain:FillBall(part.Position, math.min(sz.X, sz.Y, sz.Z) / 2, mat)
+		elseif s == Enum.PartType.Cylinder then
+			local sz = part.Size
+			terrain:FillCylinder(part.CFrame * CFrame.Angles(0, 0, math.rad(90)), sz.X, math.min(sz.Y, sz.Z) / 2, mat)
+		else
+			terrain:FillBlock(part.CFrame, part.Size, mat)
+		end
+		return true, false
+	end
+	-- MeshPart / Union / dll: pakai kotak pembatas (perkiraan)
+	terrain:FillBlock(part.CFrame, part.Size, mat)
+	return true, true
+end
+
+local function convert()
+	local parts = collect()
+	if #parts == 0 then
+		status.Text = "Belum ada Part yang dipilih."
+		return
+	end
+	History:SetWaypoint("Sebelum Part to Terrain")
+	local done, approx, failed = 0, 0, 0
+	for _, p in ipairs(parts) do
+		local ok, a, b = pcall(fill, p, resolveMaterial(p))
+		if ok and a then
+			done += 1
+			if b then approx += 1 end
+			if deleteOriginal then p:Destroy() end
+		else
+			failed += 1
+			warn("[Part→Terrain] Gagal convert " .. p:GetFullName())
+		end
+	end
+	History:SetWaypoint("Part to Terrain")
+	local msg = ("Selesai: %d part"):format(done)
+	if approx > 0 then msg ..= (" (%d perkiraan kotak)"):format(approx) end
+	if failed > 0 then msg ..= (", %d gagal"):format(failed) end
+	status.Text = msg
+end
+
+convertBtn.MouseButton1Click:Connect(convert)
+
+button.Click:Connect(function()
+	widget.Enabled = not widget.Enabled
+end)
+widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+	button:SetActive(widget.Enabled)
+end)
+]]></ProtectedString></Properties></Item></Item></roblox>
